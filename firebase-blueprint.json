@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public and operational account metadata for a Digit4l Builder user, including subscription plan and page count limits.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User full name or business display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Avatar image URL or data URL."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro", "premium"],
+          "description": "Subscription tier controlling page creation limits."
+        },
+        "maxPages": {
+          "type": "number",
+          "description": "Maximum allowed pages for this user (1 for standard/free plan)."
+        },
+        "pagesCount": {
+          "type": "number",
+          "description": "Current number of pages owned by this user."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user has completed the initial welcome flow."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "plan", "maxPages", "pagesCount", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and account preferences for the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "format": "email"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "notificationsEnabled", "updatedAt"]
+    },
+    "PageDocument": {
+      "title": "PageDocument",
+      "description": "Complete digital page definition including blocks, global theme styles, SEO metadata, and publication state.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "suspended"]
+        },
+        "blocks": {
+          "type": "array",
+          "description": "Ordered list of page content blocks (up to 50 blocks)."
+        },
+        "theme": {
+          "type": "object",
+          "description": "Global visual customization settings for the page."
+        },
+        "seo": {
+          "type": "object",
+          "description": "SEO title, meta description, and Open Graph image settings."
+        },
+        "viewsCount": {
+          "type": "number"
+        },
+        "clicksCount": {
+          "type": "number"
+        },
+        "whatsappClicksCount": {
+          "type": "number"
+        },
+        "publishedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "slug", "templateId", "status", "blocks", "theme", "seo", "viewsCount", "clicksCount", "whatsappClicksCount", "createdAt", "updatedAt"]
+    },
+    "LeadSubmission": {
+      "title": "LeadSubmission",
+      "description": "Contact form or newsletter lead submitted on a published page.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "consentAccepted": {
+          "type": "boolean"
+        },
+        "sourceBlockId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "pageId", "ownerId", "name", "email", "phone", "message", "consentAccepted", "sourceBlockId", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Page view or click telemetry record for a published page.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["view", "click", "whatsapp_click", "lead_submit"]
+        },
+        "targetLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "visitorHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "pageId", "ownerId", "eventType", "targetLabel", "visitorHash", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "User operational profile and subscription limits."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated PII document (info) for the authenticated user."
+    },
+    "/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/PageDocument" },
+      "description": "Digital pages created by users. Publicly readable when status is published."
+    },
+    "/pages/{pageId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/LeadSubmission" },
+      "description": "Contact form leads submitted by visitors and readable only by the page owner."
+    },
+    "/pages/{pageId}/analytics/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Analytics events recorded on published pages and readable only by the page owner."
+    }
+  }
+}

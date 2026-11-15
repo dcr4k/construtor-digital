@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Digit4lKey Official Dark Green Dark Mode Surface Hierarchy */
+  --color-slate-950: #040d08;
+  --color-slate-900: #081810;
+  --color-slate-800: #112a1d;
+  --color-slate-700: #1b3d2b;
+  --color-slate-600: #2b5740;
+  --color-slate-500: #4c7a61;
+  --color-slate-400: #7ca38d;
+  --color-slate-300: #b2cfc0;
+  --color-slate-200: #d5e8de;
+  --color-slate-100: #eef7f2;
+  --color-slate-50: #f6fbf8;
+
+  /* Digit4lKey Official Emerald / Mint Brand Accents */
+  --color-indigo-950: #032215;
+  --color-indigo-900: #063722;
+  --color-indigo-800: #0a4f31;
+  --color-indigo-700: #0e6f45;
+  --color-indigo-600: #10985c;
+  --color-indigo-500: #22c55e;
+  --color-indigo-400: #4ade80;
+  --color-indigo-300: #86efac;
+  --color-indigo-200: #bbf7d0;
+}
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', sans-serif;
+    --font-sans: 'DM Sans', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #040d08;
+    color: #eef7f2;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono, .tabular-nums {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom subtle dark-green scrollbars for SaaS workspace */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(4, 13, 8, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(74, 222, 128, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(74, 222, 128, 0.4);
+}
+
+/* Standardized smooth interaction feedback across controls */
+button,
+a,
+input,
+select,
+textarea {
+  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+@keyframes skeletonPulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.skeleton-shimmer {
+  animation: skeletonPulse 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  background: linear-gradient(
+    90deg,
+    rgba(17, 42, 29, 0.65) 0%,
+    rgba(27, 61, 43, 0.95) 50%,
+    rgba(17, 42, 29, 0.65) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

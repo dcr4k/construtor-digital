@@ -1,0 +1,6 @@
+{
+  "name": "Digit4l Builder",
+  "description": "Plataforma SaaS profissional para criação rápida, personalização visual e publicação de páginas digitais, catálogos, cardápios e links na bio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

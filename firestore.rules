@@ -1,0 +1,280 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoURL', 'plan', 'maxPages', 'pagesCount', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'plan', 'maxPages', 'pagesCount', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.photoURL is string && data.photoURL.size() <= 2000
+        && data.plan is string && data.plan in ['free', 'pro', 'premium']
+        && data.maxPages is int
+        && ((data.plan == 'free' && data.maxPages == 1) || (data.plan == 'pro' && data.maxPages == 5) || (data.plan == 'premium' && data.maxPages == 25))
+        && data.pagesCount is int && data.pagesCount >= 0 && data.pagesCount <= data.maxPages
+        && data.onboardingCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'companyName', 'notificationsEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'companyName', 'notificationsEnabled', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 254
+        && data.phone is string && data.phone.size() <= 40
+        && data.companyName is string && data.companyName.size() <= 120
+        && data.notificationsEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPageDocument(data, pageId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'slug', 'templateId', 'status', 'blocks', 'theme', 'seo', 'viewsCount', 'clicksCount', 'whatsappClicksCount', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'slug', 'templateId', 'status', 'blocks', 'theme', 'seo', 'viewsCount', 'clicksCount', 'whatsappClicksCount', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == pageId && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.templateId is string && data.templateId.size() >= 1 && data.templateId.size() <= 64
+        && data.status is string && data.status in ['draft', 'published', 'suspended']
+        && data.blocks is list && data.blocks.size() <= 50
+        && (data.blocks.size() == 0 || data.blocks[0] is map)
+        && data.theme is map && data.theme.keys().size() <= 30
+        && data.seo is map && data.seo.keys().size() <= 15
+        && data.viewsCount is int && data.viewsCount >= 0
+        && data.clicksCount is int && data.clicksCount >= 0
+        && data.whatsappClicksCount is int && data.whatsappClicksCount >= 0
+        && data.publishedAt is string && data.publishedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeadSubmission(data, pageId, leadId) {
+      return data.keys().hasAll(['id', 'pageId', 'ownerId', 'name', 'email', 'phone', 'message', 'consentAccepted', 'sourceBlockId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'pageId', 'ownerId', 'name', 'email', 'phone', 'message', 'consentAccepted', 'sourceBlockId', 'createdAt'])
+        && data.id is string && data.id == leadId && data.id.size() <= 128
+        && data.pageId is string && data.pageId == pageId && data.pageId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && data.phone is string && data.phone.size() <= 40
+        && data.message is string && data.message.size() <= 2000
+        && data.consentAccepted is bool && data.consentAccepted == true
+        && data.sourceBlockId is string && data.sourceBlockId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnalyticsEvent(data, pageId, eventId) {
+      return data.keys().hasAll(['id', 'pageId', 'ownerId', 'eventType', 'targetLabel', 'visitorHash', 'createdAt'])
+        && data.keys().hasOnly(['id', 'pageId', 'ownerId', 'eventType', 'targetLabel', 'visitorHash', 'createdAt'])
+        && data.id is string && data.id == eventId && data.id.size() <= 128
+        && data.pageId is string && data.pageId == pageId && data.pageId.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.eventType is string && data.eventType in ['view', 'click', 'whatsapp_click', 'lead_submit']
+        && data.targetLabel is string && data.targetLabel.size() <= 160
+        && data.visitorHash is string && data.visitorHash.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // Connection test endpoint (read-only for client connection verification)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+
+    // Admins lookup collection
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+    }
+
+    // Users Public/Operational Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'plan', 'maxPages', 'pagesCount', 'onboardingCompleted', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Users Isolated Private PII Subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin())
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'companyName', 'notificationsEnabled', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Pages Collection
+    match /pages/{pageId} {
+      allow get: if isValidId(pageId) && (
+        existing().status == 'published'
+        || (isSignedIn() && existing().ownerId == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if existing().status == 'published'
+        || (isSignedIn() && existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(pageId)
+        && isValidPageDocument(incoming(), pageId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pagesCount < get(/databases/$(database)/documents/users/$(request.auth.uid)).data.maxPages;
+
+      allow update: if isValidId(pageId)
+        && isValidPageDocument(incoming(), pageId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Owner full editor / status / theme / blocks / SEO update
+          (
+            isSignedIn()
+            && existing().ownerId == request.auth.uid
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'templateId', 'status', 'blocks', 'theme', 'seo', 'viewsCount', 'clicksCount', 'whatsappClicksCount', 'publishedAt', 'updatedAt'])
+          )
+          // Action 2: Public visitor counter increment on published page
+          || (
+            existing().status == 'published'
+            && incoming().status == 'published'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'clicksCount', 'whatsappClicksCount'])
+            && incoming().viewsCount >= existing().viewsCount
+            && incoming().viewsCount <= existing().viewsCount + 1
+            && incoming().clicksCount >= existing().clicksCount
+            && incoming().clicksCount <= existing().clicksCount + 1
+            && incoming().whatsappClicksCount >= existing().whatsappClicksCount
+            && incoming().whatsappClicksCount <= existing().whatsappClicksCount + 1
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(pageId) && (
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+        || isAdmin()
+      );
+
+      // Leads Subcollection
+      match /leads/{leadId} {
+        allow get: if isSignedIn()
+          && isValidId(pageId)
+          && isValidId(leadId)
+          && exists(/databases/$(database)/documents/pages/$(pageId))
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(pageId)
+          && isValidId(leadId)
+          && isValidLeadSubmission(incoming(), pageId, leadId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/pages/$(pageId))
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.status == 'published'
+          && incoming().ownerId == get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId;
+
+        allow delete: if isSignedIn()
+          && isValidId(pageId)
+          && isValidId(leadId)
+          && (
+            existing().ownerId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/pages/$(pageId))
+              && get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId == request.auth.uid
+            )
+          );
+      }
+
+      // Analytics Subcollection
+      match /analytics/{eventId} {
+        allow get: if isSignedIn()
+          && isValidId(pageId)
+          && isValidId(eventId)
+          && exists(/databases/$(database)/documents/pages/$(pageId))
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(pageId)
+          && isValidId(eventId)
+          && isValidAnalyticsEvent(incoming(), pageId, eventId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/pages/$(pageId))
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.status == 'published'
+          && incoming().ownerId == get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId;
+
+        allow delete: if isSignedIn()
+          && isValidId(pageId)
+          && isValidId(eventId)
+          && (
+            existing().ownerId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/pages/$(pageId))
+              && get(/databases/$(database)/documents/pages/$(pageId)).data.ownerId == request.auth.uid
+            )
+          );
+      }
+    }
+  }
+}
