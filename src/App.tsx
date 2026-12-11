@@ -86,6 +86,7 @@ export default function App() {
         try {
           window.localStorage.setItem('digit4l_selected_plan', result.plan);
           window.localStorage.setItem('digit4l_plan_explicitly_chosen', 'true');
+          window.sessionStorage.setItem('digit4l_verified_stripe_plan', result.plan);
         } catch {
           // ignore
         }
@@ -97,6 +98,7 @@ export default function App() {
         if (auth.currentUser) {
           try {
             const updated = await updateSubscriptionPlan(auth.currentUser.uid, result.plan);
+            window.sessionStorage.removeItem('digit4l_verified_stripe_plan');
             setPublicProfile((prev) =>
               prev ? { ...prev, plan: updated.plan, maxPages: updated.maxPages } : prev
             );
@@ -126,12 +128,27 @@ export default function App() {
   const loadUserWorkspace = useCallback(async (user: FirebaseUser) => {
     setLoadingProfile(true);
     try {
-      const { publicProfile: pub, privateProfile: priv } = await ensureUserProfile(
+      let { publicProfile: pub, privateProfile: priv } = await ensureUserProfile(
         user.uid,
         user.displayName || '',
         user.email || '',
         user.photoURL || ''
       );
+
+      // Apply any verified Stripe payment that completed while Auth was hydrating
+      try {
+        const pendingVerifiedPlan = window.sessionStorage.getItem(
+          'digit4l_verified_stripe_plan'
+        );
+        if (pendingVerifiedPlan === 'pro' || pendingVerifiedPlan === 'premium') {
+          const updatedPlan = await updateSubscriptionPlan(user.uid, pendingVerifiedPlan);
+          pub = { ...pub, ...updatedPlan };
+          window.sessionStorage.removeItem('digit4l_verified_stripe_plan');
+        }
+      } catch {
+        // ignore
+      }
+
       const userPages = await getUserPages(user.uid);
       setPublicProfile(pub);
       setPrivateProfile(priv);

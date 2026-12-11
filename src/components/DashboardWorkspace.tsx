@@ -59,7 +59,7 @@ import {
 import { useSlugAvailability } from '../hooks/useSlugAvailability';
 import { SlugStatusFeedback } from './SlugStatusFeedback';
 import { startStripeCheckoutFlow } from '../services/stripeService';
-import { StripeSetupModal } from './StripeSetupModal';
+import { StripeSetupModal, StripeCheckoutReadyModal } from './StripeSetupModal';
 import {
   Spinner,
   SectionTransition,
@@ -364,7 +364,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     if (!file) return;
     setUploadingAvatar(true);
     try {
-      const url = await uploadMediaFile(publicProfile.uid, file, 'avatars');
+      const url = await uploadMediaFile(publicProfile.uid, file, 'user-avatar');
       setPhotoURL(url);
     } catch (err) {
       setFeedbackBanner({
@@ -373,11 +373,16 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       });
     } finally {
       setUploadingAvatar(false);
+      e.target.value = '';
     }
   };
 
   const [showStripeSetup, setShowStripeSetup] = useState(false);
   const [startingStripePlan, setStartingStripePlan] = useState<'pro' | 'premium' | null>(null);
+  const [readyCheckoutData, setReadyCheckoutData] = useState<{
+    url: string;
+    plan: 'pro' | 'premium';
+  } | null>(null);
 
   const handlePlanChange = async (targetPlan: SubscriptionPlan) => {
     setFeedbackBanner(null);
@@ -408,6 +413,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       email: privateProfile.email,
     });
     setStartingStripePlan(null);
+
+    if (res.checkoutUrl && !res.redirected) {
+      setReadyCheckoutData({ url: res.checkoutUrl, plan });
+      return;
+    }
 
     if (res.needsSetup) {
       setShowStripeSetup(true);
@@ -486,7 +496,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen w-full overflow-x-clip bg-slate-950 text-slate-100 flex flex-col lg:flex-row">
       {/* Left Sidebar Navigation (260px on Desktop) */}
       <aside className="w-full lg:w-64 border-b lg:border-b-0 lg:border-r border-slate-900 bg-slate-950 flex flex-col justify-between p-4 sm:p-5 shrink-0">
         <div className="space-y-6">
@@ -565,8 +575,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Contextual Bar */}
-        <header className="px-6 sm:px-10 py-5 border-b border-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+        <header className="px-4 sm:px-10 py-4 sm:py-5 border-b border-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 min-w-0">
+          <div className="min-w-0">
             <div className="text-xs text-slate-400">
               Painel Administrativo /{' '}
               <span className="text-slate-200 font-medium">
@@ -583,12 +593,12 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   : 'Central de Ajuda'}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5 truncate">
               Olá, {publicProfile.displayName}!
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
             <InteractiveButton
               type="button"
               loading={refreshingWorkspace}
@@ -609,7 +619,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   setSelectedPageIdx(idx);
                   window.setTimeout(() => setSwitchingPageLoading(false), 200);
                 }}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white"
+                className="w-full sm:w-auto max-w-full min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white"
               >
                 {pages.map((p, idx) => (
                   <option key={p.id} value={idx}>
@@ -633,9 +643,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               <InteractiveButton
                 type="button"
                 onClick={() => handleSelectSection('plans')}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-indigo-500/50 text-xs font-medium text-slate-300 whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-indigo-500/50 text-xs font-medium text-slate-300 text-left sm:whitespace-nowrap max-w-full"
               >
-                Limite do Plano ({pages.length}/{publicProfile.maxPages} página) · Ver Planos
+                Limite do Plano ({pages.length}/{publicProfile.maxPages} pág.) · Ver Planos
               </InteractiveButton>
             )}
           </div>
@@ -643,19 +653,19 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
         {feedbackBanner && (
           <div
-            className={`mx-6 sm:mx-10 mt-6 p-4 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+            className={`mx-4 sm:mx-10 mt-5 sm:mt-6 p-4 rounded-xl border text-xs flex items-center justify-between gap-3 ${
               feedbackBanner.type === 'success'
                 ? 'bg-emerald-950/50 border-emerald-800 text-emerald-200'
                 : 'bg-rose-950/50 border-rose-800 text-rose-200'
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               {feedbackBanner.type === 'success' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               ) : (
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               )}
-              <span>{feedbackBanner.text}</span>
+              <span className="break-words">{feedbackBanner.text}</span>
             </div>
             <button
               type="button"
@@ -667,7 +677,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           </div>
         )}
 
-        <main className="flex-1 p-6 sm:p-10 max-w-6xl w-full">
+        <main className="flex-1 p-4 sm:p-10 max-w-6xl w-full min-w-0">
           <SectionTransition transitionKey={section} className="space-y-8">
             {/* SECTION 1: OVERVIEW */}
             {section === 'overview' && (
@@ -737,10 +747,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                     ) : (
                     <>
                     {/* Primary Page Management Card */}
-                    <div className="p-6 sm:p-8 rounded-2xl bg-slate-900 border border-slate-800 space-y-6">
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
-                        <div className="space-y-1.5">
-                          <div className="flex items-center gap-2 text-xs">
+                    <div className="p-4 sm:p-8 rounded-2xl bg-slate-900 border border-slate-800 space-y-5 sm:space-y-6 min-w-0">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-800 min-w-0">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             <span
                               className={`font-semibold ${
                                 activePage.status === 'published'
@@ -767,7 +777,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                             </span>
                           </div>
 
-                          <h2 className="text-2xl font-bold text-white">
+                          <h2 className="text-xl sm:text-2xl font-bold text-white break-words">
                             {activePage.title}
                           </h2>
                           <p className="text-xs text-slate-400">
@@ -777,7 +787,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         </div>
 
                         {/* Primary Action Buttons: Edit, Preview, Publish/Update */}
-                        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full md:w-auto">
                           <InteractiveButton
                             type="button"
                             onClick={() => onOpenEditor(activePage)}
@@ -825,9 +835,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                       </div>
 
                       {/* Public URL & QR Code Bar */}
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                        <div className="lg:col-span-8 space-y-3">
-                          <div className="flex items-center justify-between gap-2">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center min-w-0">
+                        <div className="lg:col-span-8 space-y-3 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="block text-xs font-semibold text-slate-300">
                               Link Público da Sua Página
                             </label>
@@ -838,7 +848,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                   setSlugDraft(activePage.slug);
                                   setEditingSlugMode(true);
                                 }}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer shrink-0"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                                 <span>Editar Link</span>
@@ -847,10 +857,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                           </div>
 
                           {editingSlugMode ? (
-                            <form onSubmit={handleSaveNewSlug} className="space-y-2.5">
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <form onSubmit={handleSaveNewSlug} className="space-y-2.5 min-w-0">
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
                                 <div
-                                  className={`flex-1 flex items-center rounded-xl bg-slate-950 border overflow-hidden transition-colors ${
+                                  className={`flex-1 min-w-0 flex items-center rounded-xl bg-slate-950 border overflow-hidden transition-colors ${
                                     !isSlugUnchanged &&
                                     slugCheck.result &&
                                     !slugCheck.result.available
@@ -863,7 +873,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                       : 'border-slate-700'
                                   }`}
                                 >
-                                  <span className="px-3 text-xs text-slate-500 font-mono select-none">
+                                  <span className="px-3 text-xs text-slate-500 font-mono select-none shrink-0">
                                     /p/
                                   </span>
                                   <input
@@ -874,10 +884,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                     onChange={(e) =>
                                       setSlugDraft(formatSlugInput(e.target.value))
                                     }
-                                    className="w-full pr-3 py-2.5 bg-transparent text-xs sm:text-sm text-white font-mono focus:outline-none"
+                                    className="w-full min-w-0 pr-3 py-2.5 bg-transparent text-xs sm:text-sm text-white font-mono focus:outline-none"
                                   />
                                 </div>
-                                <div className="flex items-center gap-2 shrink-0">
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
                                   <button
                                     type="submit"
                                     disabled={
@@ -886,7 +896,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                       isSlugUnchanged ||
                                       !slugCheck.result?.available
                                     }
-                                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                    className="flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                                   >
                                     {savingSlug && (
                                       <Spinner size="xs" className="text-slate-950" />
@@ -913,40 +923,44 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                               />
                             </form>
                           ) : (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full min-w-0">
                               <input
                                 type="text"
                                 readOnly
                                 value={publicPageUrl}
-                                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-slate-200 font-mono"
+                                onClick={(e) => e.currentTarget.select()}
+                                className="w-full min-w-0 sm:flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-slate-200 font-mono truncate"
                               />
-                              <InteractiveButton
-                                type="button"
-                                autoSpinnerMs={180}
-                                onClick={() => {
-                                  navigator.clipboard.writeText(publicPageUrl);
-                                  setCopiedLink(true);
-                                  setTimeout(() => setCopiedLink(false), 2000);
-                                }}
-                                icon={
-                                  copiedLink ? (
-                                    <Check className="w-4 h-4 text-emerald-400" />
-                                  ) : (
-                                    <Copy className="w-4 h-4" />
-                                  )
-                                }
-                                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0"
-                              >
-                                <span>{copiedLink ? 'Copiado!' : 'Copiar'}</span>
-                              </InteractiveButton>
-                              <InteractiveButton
-                                type="button"
-                                onClick={() => onOpenPublicView(activePage.slug)}
-                                className="p-2.5 rounded-xl border border-slate-800 hover:bg-slate-800 text-slate-300"
-                                title="Abrir link"
-                              >
-                                <ExternalLink className="w-4 h-4" />
-                              </InteractiveButton>
+                              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                                <InteractiveButton
+                                  type="button"
+                                  autoSpinnerMs={180}
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(publicPageUrl);
+                                    setCopiedLink(true);
+                                    setTimeout(() => setCopiedLink(false), 2000);
+                                  }}
+                                  icon={
+                                    copiedLink ? (
+                                      <Check className="w-4 h-4 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="w-4 h-4" />
+                                    )
+                                  }
+                                  className="flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  <span>{copiedLink ? 'Copiado!' : 'Copiar Link'}</span>
+                                </InteractiveButton>
+                                <InteractiveButton
+                                  type="button"
+                                  onClick={() => onOpenPublicView(activePage.slug)}
+                                  className="px-3.5 sm:px-2.5 py-2.5 rounded-xl border border-slate-800 hover:bg-slate-800 text-slate-300 flex items-center justify-center gap-1.5 shrink-0"
+                                  title="Abrir link"
+                                >
+                                  <ExternalLink className="w-4 h-4" />
+                                  <span className="sm:hidden text-xs font-semibold">Abrir</span>
+                                </InteractiveButton>
+                              </div>
                             </div>
                           )}
                           <p className="text-xs text-slate-500">
@@ -955,21 +969,21 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         </div>
 
                         {qrUrl && (
-                          <div className="lg:col-span-4 p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-4">
+                          <div className="lg:col-span-4 p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3.5 min-w-0">
                             <img
                               src={qrUrl}
                               alt="QR Code"
                               className="w-16 h-16 rounded-lg bg-white p-1 shrink-0"
                             />
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <div className="text-xs font-semibold text-white flex items-center gap-1">
-                                <QrCode className="w-3.5 h-3.5 text-indigo-400" />
-                                <span>QR Code da Página</span>
+                                <QrCode className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                                <span className="truncate">QR Code da Página</span>
                               </div>
                               <a
                                 href={qrUrl}
                                 download={`qrcode-${activePage.slug}.png`}
-                                className="inline-block text-xs text-indigo-400 hover:underline font-medium"
+                                className="inline-block text-xs text-indigo-400 hover:underline font-medium break-words"
                               >
                                 Baixar PNG em alta resolução
                               </a>
@@ -1258,9 +1272,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                       {filteredAnalytics.slice(0, 20).map((ev) => (
                         <div
                           key={ev.id}
-                          className="py-2.5 flex items-center justify-between gap-4"
+                          className="py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <span className="font-semibold text-white">
                               {ev.eventType === 'view'
                                 ? 'Visualização de Página'
@@ -1270,11 +1284,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                 ? 'Envio de Formulário'
                                 : 'Clique em Link'}
                             </span>
-                            <span className="text-slate-400 ml-2">
+                            <span className="text-slate-400 ml-2 break-words">
                               · {ev.targetLabel}
                             </span>
                           </div>
-                          <span className="font-mono text-slate-500">
+                          <span className="font-mono text-slate-500 shrink-0">
                             Visitante #{ev.visitorHash.slice(-5)}
                           </span>
                         </div>
@@ -1287,13 +1301,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
             {/* SECTION 4: PLANS & USAGE LIMITS */}
             {section === 'plans' && (
-              <div className="space-y-6">
-                <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
+              <div className="space-y-6 min-w-0">
+                <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                  <div className="min-w-0">
                     <div className="text-xs font-semibold text-emerald-400">
                       Situação Atual da Assinatura
                     </div>
-                    <h2 className="text-xl font-bold text-white mt-0.5">
+                    <h2 className="text-lg sm:text-xl font-bold text-white mt-0.5">
                       Plano {currentPlanInfo.name} ({currentPlanInfo.priceMonthly})
                     </h2>
                     <p className="text-xs text-slate-400 mt-1">
@@ -1307,13 +1321,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                       onClick={() => setShowStripeSetup(true)}
                       className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
                     >
-                      <CreditCard className="w-4 h-4 text-emerald-400" />
+                      <CreditCard className="w-4 h-4 text-emerald-400 shrink-0" />
                       <span>Configurar Pagamentos (Stripe)</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 min-w-0">
                   {(['free', 'pro', 'premium'] as SubscriptionPlan[]).map((planKey) => {
                     const pl = PLAN_CATALOG[planKey];
                     const isCurrent = publicProfile.plan === planKey;
@@ -1322,19 +1336,19 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                     return (
                       <div
                         key={pl.id}
-                        className={`p-6 rounded-2xl border flex flex-col justify-between space-y-6 transition-all ${
+                        className={`p-5 sm:p-6 rounded-2xl border flex flex-col justify-between space-y-6 transition-all min-w-0 ${
                           isCurrent
                             ? 'bg-slate-900 border-emerald-500 shadow-[0_0_25px_rgba(16,185,129,0.15)]'
                             : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
                         }`}
                       >
-                        <div className="space-y-3">
+                        <div className="space-y-3 min-w-0">
                           <div className="text-xs font-medium text-emerald-400">
                             {pl.targetAudience}
                           </div>
-                          <div className="flex items-baseline justify-between">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <h3 className="text-lg font-bold text-white">{pl.name}</h3>
-                            <span className="font-mono text-base font-bold text-white tabular-nums">
+                            <span className="font-mono text-base font-bold text-white tabular-nums shrink-0">
                               {pl.priceMonthly}
                             </span>
                           </div>
@@ -1519,19 +1533,19 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-xs font-medium text-slate-300 mb-1.5">
                         Foto do Perfil
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
                         <input
                           type="text"
                           value={photoURL}
                           onChange={(e) => setPhotoURL(e.target.value)}
                           placeholder="URL da foto"
-                          className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                          className="w-full min-w-0 sm:flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
                         />
-                        <label className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white cursor-pointer flex items-center gap-1.5">
+                        <label className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white cursor-pointer flex items-center justify-center gap-1.5 shrink-0">
                           {uploadingAvatar ? (
                             <Spinner size="xs" />
                           ) : (
@@ -1736,6 +1750,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           setShowStripeSetup(false);
           handleStripeUpgrade(plan);
         }}
+      />
+
+      <StripeCheckoutReadyModal
+        checkoutData={readyCheckoutData}
+        onClose={() => setReadyCheckoutData(null)}
       />
     </div>
   );

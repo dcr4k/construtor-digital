@@ -12,8 +12,7 @@ import {
   serverTimestamp,
   increment,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { auth, db, storage, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   UserPublicProfile,
   UserPrivateProfile,
@@ -453,8 +452,8 @@ export async function createNewPage(
       seo: {
         metaTitle: clampStr(page.seo.metaTitle || page.title, 120, 'Minha Página'),
         metaDescription: clampStr(page.seo.metaDescription, 300, ''),
-        ogImageUrl: clampStr(page.seo.ogImageUrl, 2000, ''),
-        faviconUrl: clampStr(page.seo.faviconUrl || '', 2000, ''),
+        ogImageUrl: clampStr(page.seo.ogImageUrl, 150000, ''),
+        faviconUrl: clampStr(page.seo.faviconUrl || '', 150000, ''),
         noIndex: Boolean(page.seo.noIndex),
       },
       viewsCount: 0,
@@ -505,8 +504,8 @@ export async function savePageChanges(page: PageDocument): Promise<void> {
       seo: {
         metaTitle: clampStr(page.seo.metaTitle || page.title, 120, 'Minha Página'),
         metaDescription: clampStr(page.seo.metaDescription, 300, ''),
-        ogImageUrl: clampStr(page.seo.ogImageUrl, 2000, ''),
-        faviconUrl: clampStr(page.seo.faviconUrl || '', 2000, ''),
+        ogImageUrl: clampStr(page.seo.ogImageUrl, 150000, ''),
+        faviconUrl: clampStr(page.seo.faviconUrl || '', 150000, ''),
         noIndex: Boolean(page.seo.noIndex),
       },
       publishedAt: clampStr(page.publishedAt || '', 64, ''),
@@ -708,69 +707,151 @@ export async function getPageAnalytics(pageId: string, ownerId: string): Promise
 // CLOUD STORAGE / IMAGE UPLOAD WITH VALIDATION
 // ==========================================
 
-const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB max
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB max input before client-side compression
 
 export async function uploadMediaFile(
-  uid: string,
+  _uid: string,
   file: File,
-  folder: 'avatars' | 'covers' | 'products' | 'gallery'
+  folder: 'avatars' | 'covers' | 'products' | 'gallery' | 'user-avatar'
 ): Promise<string> {
-  if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-    throw new Error('Formato inválido. Envie apenas imagens JPG, PNG, WEBP ou GIF.');
+  const isImageMime =
+    file.type.startsWith('image/') ||
+    /\.(jpe?g|png|webp|gif|avif|svg|bmp)$/i.test(file.name);
+
+  if (!isImageMime) {
+    throw new Error('Formato inválido. Selecione um arquivo de imagem (JPG, PNG, WEBP ou GIF).');
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error('O arquivo excede o tamanho máximo permitido de 4MB.');
+    throw new Error('O arquivo excede o tamanho máximo permitido de 15MB.');
   }
 
-  // First try Firebase Cloud Storage; if bucket rules or CORS restrict direct upload,
-  // fallback to client-side resized WebP/JPEG data URL (< 120KB) so images always persist reliably.
-  try {
-    const ext = file.name.split('.').pop() || 'jpg';
-    const path = `users/${uid}/${folder}/${Date.now()}.${ext}`;
-    const storageRef = ref(storage, path);
-    await uploadBytes(storageRef, file);
-    const downloadUrl = await getDownloadURL(storageRef);
-    if (downloadUrl && downloadUrl.length <= 2000) {
-      return downloadUrl;
+  // Account-level avatar stored in /users/{uid}.photoURL must fit within 2000 chars per firestore.rules
+  if (folder === 'user-avatar') {
+    const tinyWebp = await compressImageToDataUrl(file, 44, 0.55, 'image/webp');
+    if (tinyWebp.length <= 1980) {
+      return tinyWebp;
     }
-  } catch {
-    // Fallback to compressed Data URL
+    return compressImageToDataUrl(file, 36, 0.45, 'image/jpeg');
   }
 
-  return compressImageToDataUrl(file, folder === 'avatars' ? 320 : 800, 0.72);
+  // Page blocks & theme images (stored inside /pages/{pageId})
+  const maxDim =
+    folder === 'avatars'
+      ? 400
+      : folder === 'covers'
+      ? 920
+      : 680;
+  const preserveAlpha =
+    file.type === 'image/png' ||
+    file.type === 'image/webp' ||
+    file.type === 'image/svg+xml' ||
+    file.type === 'image/gif';
+
+  return compressImageToDataUrl(
+    file,
+    maxDim,
+    0.76,
+    preserveAlpha ? 'image/webp' : 'image/jpeg'
+  );
 }
 
-function compressImageToDataUrl(file: File, maxDim: number, quality: number): Promise<string> {
+function loadHtmlImageFromFile(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let { width, height } = img;
-        if (width > height && width > maxDim) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
-        } else if (height >= width && height > maxDim) {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Falha ao processar imagem.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve(dataUrl);
-      };
-      img.onerror = () => reject(new Error('Arquivo de imagem corrompido.'));
-      img.src = e.target?.result as string;
+    let settled = false;
+    let objectUrl: string | null = null;
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      reject(new Error('Tempo limite excedido ao processar a imagem. Tente outra foto.'));
+    }, 8000);
+
+    const finishSuccess = (img: HTMLImageElement) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      resolve(img);
     };
-    reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
-    reader.readAsDataURL(file);
+
+    const fallbackToFileReader = () => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => finishSuccess(img);
+        img.onerror = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          reject(new Error('Não foi possível decodificar esta imagem.'));
+        };
+        img.src = e.target?.result as string;
+      };
+      reader.onerror = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(new Error('Erro ao ler o arquivo selecionado.'));
+      };
+      reader.readAsDataURL(file);
+    };
+
+    try {
+      objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => finishSuccess(img);
+      img.onerror = () => {
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+        }
+        fallbackToFileReader();
+      };
+      img.src = objectUrl;
+    } catch {
+      fallbackToFileReader();
+    }
   });
 }
+
+async function compressImageToDataUrl(
+  file: File,
+  maxDim: number,
+  quality: number,
+  preferredMime: 'image/webp' | 'image/jpeg' = 'image/jpeg'
+): Promise<string> {
+  const img = await loadHtmlImageFromFile(file);
+  const canvas = document.createElement('canvas');
+  let width = img.naturalWidth || img.width || maxDim;
+  let height = img.naturalHeight || img.height || maxDim;
+
+  if (width > height && width > maxDim) {
+    height = Math.max(1, Math.round((height * maxDim) / width));
+    width = maxDim;
+  } else if (height >= width && height > maxDim) {
+    width = Math.max(1, Math.round((width * maxDim) / height));
+    height = maxDim;
+  }
+
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Falha ao inicializar processador gráfico da imagem.');
+  }
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+
+  let dataUrl = canvas.toDataURL(preferredMime, quality);
+  // Fallback to JPEG if browser didn't encode WebP or produced an oversized string (> 90KB)
+  if (
+    (preferredMime === 'image/webp' && !dataUrl.startsWith('data:image/webp')) ||
+    dataUrl.length > 95000
+  ) {
+    dataUrl = canvas.toDataURL('image/jpeg', Math.min(quality, 0.7));
+  }
+  return dataUrl;
+}
+

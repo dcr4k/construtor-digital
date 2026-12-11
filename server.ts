@@ -67,6 +67,106 @@ async function notifyGoogleWorkspaceWebhook(
   }
 }
 
+async function resolveLineItemAndMode(
+  stripe: Stripe,
+  configuredId: string | undefined,
+  planSpec: (typeof PLAN_PRICING)['pro'] | (typeof PLAN_PRICING)['premium']
+): Promise<{
+  lineItem: Stripe.Checkout.SessionCreateParams.LineItem;
+  mode: 'subscription' | 'payment';
+}> {
+  const dynamicFallback = {
+    lineItem: {
+      price_data: {
+        currency: 'brl',
+        unit_amount: planSpec.unitAmountBrl,
+        recurring: {
+          interval: 'month' as const,
+        },
+        product_data: {
+          name: planSpec.name,
+          description: planSpec.description,
+        },
+      },
+      quantity: 1,
+    },
+    mode: 'subscription' as const,
+  };
+
+  if (!configuredId) {
+    return dynamicFallback;
+  }
+
+  try {
+    // Handle case where user provided a Stripe Product ID (prod_...) instead of a Price ID (price_...)
+    if (configuredId.startsWith('prod_')) {
+      const product = await stripe.products.retrieve(configuredId, {
+        expand: ['default_price'],
+      });
+
+      const dp = product.default_price;
+      if (dp && typeof dp === 'object' && dp.active) {
+        return {
+          lineItem: { price: dp.id, quantity: 1 },
+          mode: dp.type === 'recurring' ? 'subscription' : 'payment',
+        };
+      }
+
+      const prices = await stripe.prices.list({
+        product: configuredId,
+        active: true,
+        limit: 10,
+      });
+
+      const recurringBrl = prices.data.find(
+        (p) => p.type === 'recurring' && p.currency === 'brl'
+      );
+      const anyRecurring = prices.data.find((p) => p.type === 'recurring');
+      const anyActive = prices.data[0];
+      const chosenPrice = recurringBrl || anyRecurring || anyActive;
+
+      if (chosenPrice) {
+        return {
+          lineItem: { price: chosenPrice.id, quantity: 1 },
+          mode: chosenPrice.type === 'recurring' ? 'subscription' : 'payment',
+        };
+      }
+
+      // Product exists without an active price: create dynamic price attached to that product name
+      return {
+        lineItem: {
+          price_data: {
+            currency: 'brl',
+            unit_amount: planSpec.unitAmountBrl,
+            recurring: { interval: 'month' },
+            product: product.id,
+          },
+          quantity: 1,
+        },
+        mode: 'subscription',
+      };
+    }
+
+    // Handle standard Stripe Price ID (price_...)
+    if (configuredId.startsWith('price_')) {
+      const priceObj = await stripe.prices.retrieve(configuredId);
+      if (priceObj.active) {
+        return {
+          lineItem: { price: priceObj.id, quantity: 1 },
+          mode: priceObj.type === 'recurring' ? 'subscription' : 'payment',
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(
+      `[Stripe] Could not resolve configured ID "${configuredId}", using dynamic BRL price_data fallback:`,
+      err instanceof Error ? err.message : err
+    );
+  }
+
+  return dynamicFallback;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json());
@@ -90,7 +190,7 @@ async function startServer() {
     });
   });
 
-  // 2. Create a Stripe Checkout Session (supports dynamic BRL pricing + Google Pay + Card)
+  // 2. Create a Stripe Checkout Session (supports dynamic BRL pricing, prod_... & price_... IDs)
   app.post('/api/stripe/create-checkout-session', async (req, res) => {
     try {
       const { plan, uid, email, originUrl } = req.body as {
@@ -120,35 +220,16 @@ async function startServer() {
         ''
       );
 
-      const configuredPriceId =
+      const configuredId =
         plan === 'pro'
           ? process.env.STRIPE_PRO_PRICE_ID?.trim()
           : process.env.STRIPE_PREMIUM_PRICE_ID?.trim();
 
       const planSpec = PLAN_PRICING[plan];
+      const { lineItem, mode } = await resolveLineItemAndMode(stripe, configuredId, planSpec);
 
-      const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = configuredPriceId
-        ? {
-            price: configuredPriceId,
-            quantity: 1,
-          }
-        : {
-            price_data: {
-              currency: 'brl',
-              unit_amount: planSpec.unitAmountBrl,
-              recurring: {
-                interval: 'month',
-              },
-              product_data: {
-                name: planSpec.name,
-                description: planSpec.description,
-              },
-            },
-            quantity: 1,
-          };
-
-      const session = await stripe.checkout.sessions.create({
-        mode: 'subscription',
+      const sessionParams: Stripe.Checkout.SessionCreateParams = {
+        mode,
         line_items: [lineItem],
         customer_email: email && email.includes('@') ? email.trim() : undefined,
         client_reference_id: uid || undefined,
@@ -159,7 +240,40 @@ async function startServer() {
         },
         success_url: `${baseUrl}/?stripe_session_id={CHECKOUT_SESSION_ID}&stripe_plan=${plan}`,
         cancel_url: `${baseUrl}/?stripe_canceled=1`,
-      });
+      };
+
+      let session: Stripe.Checkout.Session;
+      try {
+        session = await stripe.checkout.sessions.create(sessionParams);
+      } catch (sessionErr) {
+        // If configured product/price failed at session creation (e.g. currency/status mismatch), retry with dynamic BRL price_data
+        if (configuredId) {
+          console.warn(
+            '[Stripe] Retrying Checkout Session with dynamic BRL price_data after error:',
+            sessionErr instanceof Error ? sessionErr.message : sessionErr
+          );
+          session = await stripe.checkout.sessions.create({
+            ...sessionParams,
+            mode: 'subscription',
+            line_items: [
+              {
+                price_data: {
+                  currency: 'brl',
+                  unit_amount: planSpec.unitAmountBrl,
+                  recurring: { interval: 'month' },
+                  product_data: {
+                    name: planSpec.name,
+                    description: planSpec.description,
+                  },
+                },
+                quantity: 1,
+              },
+            ],
+          });
+        } else {
+          throw sessionErr;
+        }
+      }
 
       res.json({
         sessionId: session.id,

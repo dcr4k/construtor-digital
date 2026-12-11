@@ -260,20 +260,37 @@ export const StripeSetupModal: React.FC<StripeSetupModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/70 border border-slate-800 cursor-pointer text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(localConfig.preferPaymentLinks)}
+                      onChange={(e) =>
+                        setLocalConfig((c) => ({
+                          ...c,
+                          preferPaymentLinks: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 rounded border-slate-700 accent-emerald-500"
+                    />
+                    <span>
+                      <strong>Usar meus Payment Links acima como opção principal</strong> neste navegador (mesmo quando a Chave API Stripe estiver configurada no servidor).
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                     {savedBanner ? (
                       <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" />
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
                         Links da Stripe salvos com sucesso!
                       </span>
                     ) : (
                       <span className="text-[11px] text-slate-500">
-                        Você também pode alterar esses links a qualquer momento no seu painel.
+                        Salvo no navegador atual. Você também pode alterar a qualquer momento.
                       </span>
                     )}
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer shrink-0"
                     >
                       Salvar Links
                     </button>
@@ -447,6 +464,107 @@ export const StripeSetupModal: React.FC<StripeSetupModalProps> = ({
                   </form>
                 </div>
               )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+
+interface StripeCheckoutReadyModalProps {
+  checkoutData: {
+    url: string;
+    plan: 'pro' | 'premium';
+  } | null;
+  onClose: () => void;
+}
+
+export const StripeCheckoutReadyModal: React.FC<StripeCheckoutReadyModalProps> = ({
+  checkoutData,
+  onClose,
+}) => {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <AnimatePresence>
+      {checkoutData && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[#08120f] border border-emerald-500/45 shadow-2xl p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-white">
+                    Link de Pagamento Pronto
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {checkoutData.plan === 'pro'
+                      ? 'Plano Profissional · R$ 39/mês'
+                      : 'Plano Agência & Escala · R$ 97/mês'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Por segurança, a Stripe bloqueia abertura dentro de janelas incorporadas (preview). Clique abaixo para abrir a página oficial de pagamento em uma nova aba:
+            </p>
+
+            <div className="space-y-2.5 pt-1">
+              <a
+                href={checkoutData.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => window.setTimeout(onClose, 300)}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-[0_8px_24px_rgba(16,185,129,0.3)]"
+              >
+                <span>Abrir Checkout Seguro da Stripe</span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(checkoutData.url);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Link Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copiar Link de Pagamento</span>
+                  </>
+                )}
+              </button>
             </div>
           </motion.div>
         </motion.div>

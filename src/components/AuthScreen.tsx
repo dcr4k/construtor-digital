@@ -141,40 +141,48 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const isBusy = loadingForm || loadingGoogle;
 
   return (
-    <div className="min-h-screen bg-[#060b09] text-slate-100 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#060b09] text-slate-100 flex flex-col">
       {/* Clean Header without standalone admin buttons */}
-      <header className="flex items-center justify-between gap-6 px-6 sm:px-10 py-4 border-b border-emerald-950/70 bg-[#060b09]/90 backdrop-blur-md sticky top-0 z-30">
+      <header className="w-full flex items-center justify-between gap-2 sm:gap-6 px-3.5 sm:px-10 py-3 sm:py-4 border-b border-emerald-950/70 bg-[#060b09]/90 backdrop-blur-md sticky top-0 z-30">
         <button
           type="button"
           onClick={onBackToHome}
-          className="whitespace-nowrap shrink-0 flex items-center gap-2.5 cursor-pointer"
+          className="min-w-0 shrink flex items-center gap-2 cursor-pointer"
         >
-          <BrandLogo size="md" />
+          <BrandLogo size="sm" className="sm:hidden" />
+          <BrandLogo size="md" className="hidden sm:inline-flex" />
         </button>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {onBackToHome && (
             <button
               type="button"
               onClick={onBackToHome}
-              className="px-3 py-2 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="px-2 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
             >
-              Voltar ao Início
+              <ArrowLeft className="w-3.5 h-3.5 sm:hidden" />
+              <span className="sm:hidden">Início</span>
+              <span className="hidden sm:inline">Voltar ao Início</span>
             </button>
           )}
           <InteractiveButton
             type="button"
             onClick={() => handleSwitchMode(mode === 'login' ? 'register' : 'login')}
-            className="px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 rounded-lg hover:bg-emerald-300 whitespace-nowrap shrink-0"
+            className="px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-slate-950 bg-emerald-400 rounded-lg hover:bg-emerald-300 whitespace-nowrap shrink-0"
           >
-            {mode === 'login' ? 'Criar Conta' : 'Entrar na Conta'}
+            <span className="sm:hidden">
+              {mode === 'login' ? 'Criar Conta' : 'Entrar'}
+            </span>
+            <span className="hidden sm:inline">
+              {mode === 'login' ? 'Criar Conta' : 'Entrar na Conta'}
+            </span>
           </InteractiveButton>
         </div>
       </header>
 
       {/* Focused, fast & practical Auth Card */}
-      <main className="flex-1 max-w-md w-full mx-auto px-4 sm:px-6 py-10 flex flex-col justify-center">
-        <div className="p-6 sm:p-8 rounded-3xl bg-[#0b1411] border border-emerald-900/70 shadow-[0_20px_50px_rgba(0,0,0,0.65)] space-y-6">
+      <main className="flex-1 max-w-md w-full min-w-0 mx-auto px-3.5 sm:px-6 py-6 sm:py-10 flex flex-col justify-center">
+        <div className="w-full min-w-0 p-4 sm:p-8 rounded-2xl sm:rounded-3xl bg-[#0b1411] border border-emerald-900/70 shadow-[0_20px_50px_rgba(0,0,0,0.65)] space-y-5 sm:space-y-6">
           {/* Top Mode Switcher */}
           <div className="flex items-center gap-1.5 p-1 bg-[#060b09] rounded-xl border border-slate-800/90">
             {(
@@ -420,10 +428,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </SectionTransition>
           )}
 
-          <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-500">
+          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              Autenticação Segura Firebase
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Autenticação Segura Firebase</span>
             </span>
             <span>Português (BR)</span>
           </div>

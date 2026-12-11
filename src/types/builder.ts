@@ -100,7 +100,8 @@ export type BlockType =
   | 'media'
   | 'text'
   | 'divider'
-  | 'faq';
+  | 'faq'
+  | 'map';
 
 export interface BaseBlock {
   id: string;
@@ -270,6 +271,21 @@ export interface FaqBlock extends BaseBlock {
   };
 }
 
+// 10. Localização e Mapa (Google Maps)
+export interface MapBlock extends BaseBlock {
+  type: 'map';
+  data: {
+    title: string;
+    address: string;
+    query: string;
+    zoom: number;
+    mapType: 'roadmap' | 'satellite';
+    height: 'sm' | 'md' | 'lg';
+    ctaLabel: string;
+    customLinkUrl?: string;
+  };
+}
+
 export type PageBlock =
   | ProfileBlock
   | LinksBlock
@@ -279,7 +295,8 @@ export type PageBlock =
   | MediaBlock
   | TextBlock
   | DividerBlock
-  | FaqBlock;
+  | FaqBlock
+  | MapBlock;
 
 // ==========================================
 // GLOBAL PAGE CUSTOMIZATION & SEO

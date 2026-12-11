@@ -236,7 +236,7 @@ export const LandingHomePage: React.FC<LandingHomePageProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.98 }}
               transition={{ duration: 0.18, ease: EASING_STANDARD }}
-              className="absolute top-18 right-6 sm:right-10 z-50 w-72 rounded-2xl bg-[#0e1714]/95 backdrop-blur-xl border border-emerald-500/25 p-4 shadow-2xl space-y-2"
+              className="absolute top-18 right-4 sm:right-10 z-50 w-[calc(100vw-2rem)] max-w-72 rounded-2xl bg-[#0e1714]/95 backdrop-blur-xl border border-emerald-500/25 p-4 shadow-2xl space-y-2"
             >
               <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 border-b border-slate-800/80 pb-2">
                 {isAuthenticated

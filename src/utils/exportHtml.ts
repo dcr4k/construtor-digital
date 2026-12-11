@@ -61,10 +61,7 @@ function renderBlockHtml(block: PageBlock, page: PageDocument): string {
 
     case 'links': {
       const d = block.data;
-      const gridStyle =
-        d.layout === 'double'
-          ? 'display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;'
-          : 'display: flex; flex-direction: column; gap: 12px;';
+      const gridStyle = 'display: flex; flex-direction: column; gap: 12px;';
       return `
       <section class="block-section">
         ${d.sectionTitle ? `<h2 class="section-title">${escapeHtml(d.sectionTitle)}</h2>` : ''}
@@ -102,21 +99,34 @@ function renderBlockHtml(block: PageBlock, page: PageDocument): string {
 
     case 'social': {
       const d = block.data;
+      const isRow = d.presentation === 'row';
+      const isGrid = d.presentation === 'grid';
+      const isPills = d.presentation === 'pills';
+      const isDock = d.presentation === 'dock';
+      const wrapperStyle = isGrid
+        ? 'display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px;'
+        : isRow
+        ? 'display: flex; flex-direction: column; gap: 8px;'
+        : 'display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;';
+      const itemRadius = isDock || isPills ? '9999px' : btnRadius;
       return `
-      <section class="block-section" style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">
+      <section class="block-section" style="${wrapperStyle}">
         ${d.items
           .map(
             (s) => `
           <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" style="
-            padding: 10px 16px;
-            border-radius: ${btnRadius};
+            display: flex;
+            align-items: center;
+            justify-content: ${isRow ? 'space-between' : 'center'};
+            padding: ${isDock ? '12px' : isRow ? '12px 16px' : '9px 15px'};
+            border-radius: ${itemRadius};
             background: ${theme.cardBackground};
             border: 1px solid ${theme.cardBorderColor};
             color: ${theme.textColor};
             text-decoration: none;
             font-size: 0.88rem;
-            font-weight: 500;
-          ">${escapeHtml(s.label || s.platform)}</a>`
+            font-weight: 600;
+          "><span>${escapeHtml(s.label || s.platform)}</span>${isRow ? '<span>↗</span>' : ''}</a>`
           )
           .join('')}
       </section>`;
@@ -256,6 +266,52 @@ function renderBlockHtml(block: PageBlock, page: PageDocument): string {
         return `<div style="height: 28px;"></div>`;
       }
       return `<hr style="border: 0; border-top: 1px ${d.style === 'dashed' ? 'dashed' : d.style === 'dotted' ? 'dotted' : 'solid'} ${theme.cardBorderColor}; margin: 24px 0;" />`;
+    }
+
+    case 'map': {
+      const d = block.data;
+      const heightPx = d.height === 'sm' ? '220px' : d.height === 'lg' ? '360px' : '280px';
+      const targetQuery = d.query || d.address || 'São Paulo, SP';
+      const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+        targetQuery
+      )}&t=${d.mapType === 'satellite' ? 'k' : 'm'}&z=${d.zoom || 16}&hl=pt-BR&ie=UTF8&iwloc=&output=embed`;
+      const externalUrl =
+        d.customLinkUrl && d.customLinkUrl.startsWith('http')
+          ? d.customLinkUrl
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(targetQuery)}`;
+
+      return `
+      <section class="block-section" style="background: ${theme.cardBackground}; border: 1px solid ${theme.cardBorderColor}; border-radius: 16px; overflow: hidden;">
+        <div style="padding: 16px 20px;">
+          ${d.title ? `<h2 style="margin: 0 0 4px; font-size: 1.1rem; color: ${theme.textColor};">${escapeHtml(d.title)}</h2>` : ''}
+          ${d.address ? `<p style="margin: 0; font-size: 0.88rem; color: ${theme.secondaryTextColor};">${escapeHtml(d.address)}</p>` : ''}
+        </div>
+        <div style="width: 100%; height: ${heightPx}; min-height: 200px; background: #0f172a;">
+          <iframe
+            width="100%"
+            height="100%"
+            frameborder="0"
+            style="border: 0; width: 100%; height: 100%; min-height: 200px; display: block;"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen
+            loading="lazy"
+            src="${escapeHtml(embedUrl)}"
+          ></iframe>
+        </div>
+        <div style="padding: 14px 20px; text-align: center;">
+          <a href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer" style="
+            display: inline-block;
+            width: 100%;
+            padding: 11px 18px;
+            background: ${theme.primaryColor};
+            color: #ffffff;
+            border-radius: ${btnRadius};
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+          ">${escapeHtml(d.ctaLabel || 'Abrir Rota no Google Maps')}</a>
+        </div>
+      </section>`;
     }
   }
 }

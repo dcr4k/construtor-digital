@@ -669,7 +669,7 @@ export const TEMPLATES_CATALOG: TemplateDefinition[] = [
           spacing: 'sm',
           visible: true,
           data: {
-            layout: 'double',
+            layout: 'single',
             items: [
               {
                 id: makeId('lnk'),
@@ -1107,7 +1107,7 @@ export const TEMPLATES_CATALOG: TemplateDefinition[] = [
           spacing: 'sm',
           visible: true,
           data: {
-            layout: 'double',
+            layout: 'single',
             items: [
               {
                 id: makeId('lnk'),
@@ -1589,6 +1589,23 @@ export function createDefaultBlock(type: BlockType): PageBlock {
           ],
           supportCtaLabel: 'Falar com Suporte',
           supportCtaUrl: 'https://wa.me/5511999999999',
+        },
+      };
+    case 'map':
+      return {
+        id,
+        type: 'map',
+        spacing: 'md',
+        visible: true,
+        data: {
+          title: 'Nossa Localização',
+          address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP',
+          query: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP',
+          zoom: 16,
+          mapType: 'roadmap',
+          height: 'md',
+          ctaLabel: 'Abrir Rota no Google Maps',
+          customLinkUrl: '',
         },
       };
   }

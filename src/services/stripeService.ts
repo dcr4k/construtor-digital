@@ -12,9 +12,19 @@ export interface LocalStripeLinksConfig {
   proPaymentLink: string;
   premiumPaymentLink: string;
   workspaceSheetWebhookUrl: string;
+  preferPaymentLinks?: boolean;
 }
 
 const STORAGE_KEY = 'digit4l_stripe_config';
+
+function normalizeExternalHttpsUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
 
 export function getLocalStripeConfig(): LocalStripeLinksConfig {
   try {
@@ -25,6 +35,7 @@ export function getLocalStripeConfig(): LocalStripeLinksConfig {
         proPaymentLink: parsed.proPaymentLink || '',
         premiumPaymentLink: parsed.premiumPaymentLink || '',
         workspaceSheetWebhookUrl: parsed.workspaceSheetWebhookUrl || '',
+        preferPaymentLinks: Boolean(parsed.preferPaymentLinks),
       };
     }
   } catch {
@@ -34,6 +45,7 @@ export function getLocalStripeConfig(): LocalStripeLinksConfig {
     proPaymentLink: '',
     premiumPaymentLink: '',
     workspaceSheetWebhookUrl: '',
+    preferPaymentLinks: false,
   };
 }
 
@@ -63,19 +75,82 @@ export async function fetchStripeServerStatus(): Promise<StripeServerStatus> {
   }
 }
 
+function buildPaymentLinkUrl(
+  rawLink: string,
+  uid?: string,
+  email?: string
+): string | null {
+  const normalized = normalizeExternalHttpsUrl(rawLink);
+  if (!normalized) return null;
+  try {
+    const urlObj = new URL(normalized);
+    if (email && email.includes('@')) {
+      urlObj.searchParams.set('prefilled_email', email.trim());
+    }
+    if (uid) {
+      urlObj.searchParams.set('client_reference_id', uid);
+    }
+    return urlObj.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isInsideIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function dispatchCheckoutUrl(url: string): {
+  redirected: boolean;
+  checkoutUrl: string;
+  inIframe: boolean;
+} {
+  // Stripe Checkout (checkout.stripe.com / buy.stripe.com) blocks rendering inside iframes via X-Frame-Options: DENY.
+  // Inside preview iframes, hand the URL back to the UI so the user can click a native target="_blank" link safely.
+  if (isInsideIframe()) {
+    return {
+      redirected: false,
+      checkoutUrl: url,
+      inIframe: true,
+    };
+  }
+  window.location.assign(url);
+  return {
+    redirected: true,
+    checkoutUrl: url,
+    inIframe: false,
+  };
+}
+
 export async function startStripeCheckoutFlow(params: {
   plan: 'pro' | 'premium';
   uid?: string;
   email?: string;
 }): Promise<{
   redirected: boolean;
+  checkoutUrl?: string;
+  inIframe?: boolean;
   needsSetup?: boolean;
   error?: string;
 }> {
   const { plan, uid, email } = params;
   const localConfig = getLocalStripeConfig();
+  const configuredPaymentLink = buildPaymentLinkUrl(
+    plan === 'pro' ? localConfig.proPaymentLink : localConfig.premiumPaymentLink,
+    uid,
+    email
+  );
 
-  // 1. Try creating a dynamic Stripe Checkout Session via backend API first
+  // 0. If user explicitly saved Payment Links and opted to prioritize them, open the Payment Link directly
+  if (localConfig.preferPaymentLinks && configuredPaymentLink) {
+    return dispatchCheckoutUrl(configuredPaymentLink);
+  }
+
+  // 1. Create a dynamic Stripe Checkout Session via backend API
   try {
     const res = await fetch('/api/stripe/create-checkout-session', {
       method: 'POST',
@@ -90,29 +165,15 @@ export async function startStripeCheckoutFlow(params: {
 
     const data = await res.json();
     if (res.ok && data.url) {
-      window.location.href = data.url;
-      return { redirected: true };
+      return dispatchCheckoutUrl(data.url);
     }
 
-    // 2. If backend STRIPE_SECRET_KEY is not configured yet, check if user configured a Stripe Payment Link
+    // 2. Fallback to saved Payment Link whenever backend key is missing OR API checkout fails
+    if (configuredPaymentLink) {
+      return dispatchCheckoutUrl(configuredPaymentLink);
+    }
+
     if (data.code === 'STRIPE_NOT_CONFIGURED') {
-      const fallbackLink =
-        plan === 'pro'
-          ? localConfig.proPaymentLink.trim()
-          : localConfig.premiumPaymentLink.trim();
-
-      if (fallbackLink && fallbackLink.startsWith('https://')) {
-        const urlObj = new URL(fallbackLink);
-        if (email && email.includes('@')) {
-          urlObj.searchParams.set('prefilled_email', email.trim());
-        }
-        if (uid) {
-          urlObj.searchParams.set('client_reference_id', uid);
-        }
-        window.location.href = urlObj.toString();
-        return { redirected: true };
-      }
-
       return {
         redirected: false,
         needsSetup: true,
@@ -125,6 +186,9 @@ export async function startStripeCheckoutFlow(params: {
       error: data.error || 'Não foi possível iniciar o checkout da Stripe.',
     };
   } catch (err) {
+    if (configuredPaymentLink) {
+      return dispatchCheckoutUrl(configuredPaymentLink);
+    }
     return {
       redirected: false,
       error:
